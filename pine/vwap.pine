@@ -1,0 +1,41 @@
+//@version=5
+// Session VWAP, split out of the "SMC + EMA/MACD/RSI" script so it can be added, styled or hidden on its own.
+indicator('VWAP (session)', 'VWAP', overlay = true)
+
+LINE_GROUP   = 'VWAP'
+STATUS_GROUP = 'Status box'
+
+vwap_src    = input.source(hlc3, 'Source', group = LINE_GROUP)
+vwap_color  = input.color(#AA00FF, 'Color', group = LINE_GROUP)
+vwap_width  = input.int(2, 'Width', minval = 1, maxval = 4, group = LINE_GROUP)
+
+show_status = input.bool(true, 'Show Price vs VWAP box', group = STATUS_GROUP)
+status_pos  = input.string('Top Right', 'Position', options = ['Top Left', 'Top Right', 'Bottom Left', 'Bottom Right'], group = STATUS_GROUP)
+status_size = input.string('Small', 'Text Size', options = ['Tiny', 'Small', 'Normal'], group = STATUS_GROUP)
+
+// Calculations
+vwap_value = ta.vwap(vwap_src)
+is_new_day = ta.change(time('D')) != 0
+above_vwap = close > vwap_value
+cross_up   = ta.crossover(close, vwap_value)
+cross_dn   = ta.crossunder(close, vwap_value)
+
+// Plot (gap at each new day so yesterday's line doesn't join today's reset)
+plot(is_new_day ? na : vwap_value, 'VWAP', vwap_color, vwap_width, style = plot.style_linebr)
+
+// Status box (top right by default so it doesn't sit on top of the SMC+ dashboard)
+table_pos = switch status_pos
+    'Top Left'    => position.top_left
+    'Top Right'   => position.top_right
+    'Bottom Left' => position.bottom_left
+    => position.bottom_right
+tsize = status_size == 'Tiny' ? size.tiny : status_size == 'Small' ? size.small : size.normal
+
+var table status = table.new(table_pos, 2, 1, border_width = 0)
+if show_status and barstate.islast
+    table.cell(status, 0, 0, 'VWAP', bgcolor = color.gray, text_color = color.white, text_size = tsize)
+    table.cell(status, 1, 0, above_vwap ? 'Price > VWAP' : 'Price < VWAP', text_color = color.white, bgcolor = above_vwap ? color.green : color.red, text_size = tsize)
+
+// Alerts
+alertcondition(cross_up, 'Price crossed above VWAP', 'Price crossed above VWAP')
+alertcondition(cross_dn, 'Price crossed below VWAP', 'Price crossed below VWAP')

@@ -1,9 +1,10 @@
 // This work is licensed under a Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0) https://creativecommons.org/licenses/by-nc-sa/4.0/
 // © LuxAlgo — original "Smart Money Concepts [LuxAlgo]"
-// Modified for personal use: combined with a 9/21/50 EMA + VWAP + MACD + RSI dashboard. Non-commercial, same licence.
+// Modified for personal use: combined with a 9/21/50 EMA + MACD + RSI dashboard. Non-commercial, same licence.
+// VWAP lives in its own indicator (vwap.pine).
 
 //@version=5
-indicator('SMC + EMA/VWAP/MACD/RSI', 'SMC+', overlay = true, precision = 4, max_labels_count = 500, max_lines_count = 500, max_boxes_count = 500)
+indicator('SMC + EMA/MACD/RSI', 'SMC+', overlay = true, precision = 4, max_labels_count = 500, max_lines_count = 500, max_boxes_count = 500)
 //---------------------------------------------------------------------------------------------------------------------}
 //CONSTANTS & STRINGS & INPUTS
 //---------------------------------------------------------------------------------------------------------------------{
@@ -670,9 +671,9 @@ alertcondition(currentAlerts.bullishFairValueGap,       'Bullish FVG',          
 alertcondition(currentAlerts.bearishFairValueGap,       'Bearish FVG',                  'Bearish FVG formed')
 
 //---------------------------------------------------------------------------------------------------------------------}
-//EMA + VWAP + MACD + RSI DASHBOARD (added)
+//EMA + MACD + RSI DASHBOARD (added)
 //---------------------------------------------------------------------------------------------------------------------{
-MA_GROUP   = 'EMA / VWAP'
+MA_GROUP   = 'EMAs'
 OSC_GROUP  = 'MACD / RSI'
 DASH_GROUP = 'Dashboard & Background'
 
@@ -681,11 +682,9 @@ ema9_len    = input.int(9,  'EMA 9 Length',  group=MA_GROUP, minval=1)
 show_2150   = input.bool(true, 'Also show EMA 21 & 50', group=MA_GROUP)
 ema21_len   = input.int(21, 'EMA 21 Length', group=MA_GROUP, minval=1)
 ema50_len   = input.int(50, 'EMA 50 Length', group=MA_GROUP, minval=1)
-show_vwap   = input.bool(true, 'Show VWAP', group=MA_GROUP)
 ema9_color  = input.color(#2962FF, 'EMA 9 Color',  group=MA_GROUP)
 ema21_color = input.color(#FF6D00, 'EMA 21 Color', group=MA_GROUP)
 ema50_color = input.color(#00C853, 'EMA 50 Color', group=MA_GROUP)
-vwap_color  = input.color(#AA00FF, 'VWAP Color',   group=MA_GROUP)
 
 macd_fast      = input.int(12, 'MACD Fast Length',   group=OSC_GROUP, minval=1)
 macd_slow      = input.int(26, 'MACD Slow Length',   group=OSC_GROUP, minval=1)
@@ -707,9 +706,6 @@ ema9  = ta.ema(close, ema9_len)
 ema21 = ta.ema(close, ema21_len)
 ema50 = ta.ema(close, ema50_len)
 
-vwap_value = ta.vwap(hlc3)
-is_new_day = ta.change(time('D')) != 0
-
 [macdLine, signalLine, histLine] = ta.macd(close, macd_fast, macd_slow, macd_signal)
 macd_bullish  = histLine > 0 and histLine > histLine[1]
 macd_bearish  = histLine < 0 and histLine < histLine[1]
@@ -720,12 +716,11 @@ rsi_value = ta.rsi(close, rsi_length)
 rsi_ob    = rsi_value >= rsi_overbought
 rsi_os    = rsi_value <= rsi_oversold
 
-above_vwap    = close > vwap_value
 bullish_trend = ema9 > ema21 and close > ema9
 bearish_trend = ema9 < ema21 and close < ema9
 
-base_buy  = ta.crossover(ema9, ema21)  and above_vwap     and macd_bullish and rsi_value > 50
-base_sell = ta.crossunder(ema9, ema21) and not above_vwap and macd_bearish and rsi_value < 50
+base_buy  = ta.crossover(ema9, ema21)  and macd_bullish and rsi_value > 50
+base_sell = ta.crossunder(ema9, ema21) and macd_bearish and rsi_value < 50
 bullish_signal = show_alerts and base_buy
 bearish_signal = show_alerts and base_sell
 
@@ -733,7 +728,6 @@ bearish_signal = show_alerts and base_sell
 plot(show_emas ? ema9 : na, 'EMA 9', ema9_color, 2)
 plot(show_emas and show_2150 ? ema21 : na, 'EMA 21', ema21_color, 1)
 plot(show_emas and show_2150 ? ema50 : na, 'EMA 50', ema50_color, 1)
-plot(show_vwap and not is_new_day ? vwap_value : na, 'VWAP', vwap_color, 2, style=plot.style_linebr)
 
 plotshape(show_macd_mark and macd_cross_up, 'MACD up', shape.triangleup,   location.bottom, color.teal,   size=size.tiny)
 plotshape(show_macd_mark and macd_cross_dn, 'MACD dn', shape.triangledown, location.top,    color.orange, size=size.tiny)
@@ -742,7 +736,7 @@ bgcolor(show_bg ? (bullish_trend ? color.new(color.green, bg_transp) : bearish_t
 
 // Dashboard
 tsize = tbl_size == 'Tiny' ? size.tiny : tbl_size == 'Small' ? size.small : size.normal
-var table dash = table.new(position.top_left, 2, 6 + tbl_offset, border_width=0, frame_color=color.new(color.gray, 100))
+var table dash = table.new(position.top_left, 2, 5 + tbl_offset, border_width=0, frame_color=color.new(color.gray, 100))
 if show_dash and barstate.islast
     if tbl_offset > 0
         for i = 0 to tbl_offset - 1
@@ -755,14 +749,12 @@ if show_dash and barstate.islast
     table.cell(dash, 1, r+1, bullish_trend?'BULLISH':bearish_trend?'BEARISH':'NEUTRAL', text_color=color.white, bgcolor=bullish_trend?color.green:bearish_trend?color.red:color.gray, text_size=tsize)
     table.cell(dash, 0, r+2, 'Above 50 EMA', bgcolor=color.gray, text_color=color.white, text_size=tsize)
     table.cell(dash, 1, r+2, close>ema50?'YES (up)':'NO (down)', text_color=color.white, bgcolor=close>ema50?color.green:color.red, text_size=tsize)
-    table.cell(dash, 0, r+3, 'VWAP', bgcolor=color.gray, text_color=color.white, text_size=tsize)
-    table.cell(dash, 1, r+3, above_vwap?'Price > VWAP':'Price < VWAP', text_color=color.white, bgcolor=above_vwap?color.green:color.red, text_size=tsize)
-    table.cell(dash, 0, r+4, 'MACD', bgcolor=color.gray, text_color=color.white, text_size=tsize)
-    table.cell(dash, 1, r+4, macd_bullish?'BULLISH':macd_bearish?'BEARISH':'NEUTRAL', text_color=color.white, bgcolor=macd_bullish?color.green:macd_bearish?color.red:color.gray, text_size=tsize)
-    table.cell(dash, 0, r+5, 'RSI', bgcolor=color.gray, text_color=color.white, text_size=tsize)
-    table.cell(dash, 1, r+5, str.tostring(rsi_value, '#.0') + (rsi_ob?' (OB)':rsi_os?' (OS)':''), text_color=color.white, bgcolor=rsi_ob?color.red:rsi_os?color.green:color.gray, text_size=tsize)
+    table.cell(dash, 0, r+3, 'MACD', bgcolor=color.gray, text_color=color.white, text_size=tsize)
+    table.cell(dash, 1, r+3, macd_bullish?'BULLISH':macd_bearish?'BEARISH':'NEUTRAL', text_color=color.white, bgcolor=macd_bullish?color.green:macd_bearish?color.red:color.gray, text_size=tsize)
+    table.cell(dash, 0, r+4, 'RSI', bgcolor=color.gray, text_color=color.white, text_size=tsize)
+    table.cell(dash, 1, r+4, str.tostring(rsi_value, '#.0') + (rsi_ob?' (OB)':rsi_os?' (OS)':''), text_color=color.white, bgcolor=rsi_ob?color.red:rsi_os?color.green:color.gray, text_size=tsize)
 
 // Alerts
-alertcondition(bullish_signal, 'Bullish Entry', 'BUY: EMA 9/21 cross up + >VWAP + MACD rising + RSI > 50')
-alertcondition(bearish_signal, 'Bearish Entry', 'SELL: EMA 9/21 cross down + <VWAP + MACD falling + RSI < 50')
+alertcondition(bullish_signal, 'Bullish Entry', 'BUY: EMA 9/21 cross up + MACD rising + RSI > 50')
+alertcondition(bearish_signal, 'Bearish Entry', 'SELL: EMA 9/21 cross down + MACD falling + RSI < 50')
 //---------------------------------------------------------------------------------------------------------------------}
