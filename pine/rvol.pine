@@ -1,0 +1,46 @@
+//@version=5
+// Relative volume score, split out of the SMC Pro confidence score so it can sit in its own pane.
+// Same scoring as before: highest RVOL of the last 3 bars -> 15 pts at 2x, 10 at 1.5x, 5 at 1x, else 0.
+indicator('Relative Volume Score', 'RVOL', overlay = false, precision = 2)
+
+RVOL_GROUP   = 'Relative volume'
+STATUS_GROUP = 'Status box'
+
+volLen      = input.int(20, 'Volume average length', minval = 5, group = RVOL_GROUP)
+alertLvl    = input.float(2.0, 'Alert when RVOL crosses above (x)', minval = 1.0, step = 0.5, group = RVOL_GROUP)
+
+show_status = input.bool(true, 'Show volume score box', group = STATUS_GROUP)
+status_pos  = input.string('Top Right', 'Position', options = ['Top Left', 'Top Right', 'Bottom Left', 'Bottom Right'], group = STATUS_GROUP)
+status_size = input.string('Small', 'Text Size', options = ['Tiny', 'Small', 'Normal'], group = STATUS_GROUP)
+
+// Calculations
+volAvg     = ta.sma(volume, volLen)
+hasVol     = not na(volAvg) and volAvg > 0
+rvol       = hasVol ? volume / volAvg : 0.0
+rvolRecent = math.max(rvol, nz(rvol[1]), nz(rvol[2]))
+volScore   = not hasVol ? 0 : rvolRecent >= 2 ? 15 : rvolRecent >= 1.5 ? 10 : rvolRecent >= 1 ? 5 : 0
+
+// Plot: RVOL columns coloured by the score band each bar falls in
+barCol = rvol >= 2 ? color.new(#00c853, 0) : rvol >= 1.5 ? color.new(#00c853, 45) : rvol >= 1 ? color.new(#ffab00, 30) : color.new(color.gray, 50)
+plot(rvol, 'RVOL', barCol, style = plot.style_columns)
+hline(1.0, '1x',   color = color.new(color.gray, 40), linestyle = hline.style_dotted)
+hline(1.5, '1.5x', color = color.new(color.gray, 40), linestyle = hline.style_dotted)
+hline(2.0, '2x',   color = color.new(color.gray, 40), linestyle = hline.style_dotted)
+
+// Status box: same text and colours the confidence dashboard used for its Volume row
+table_pos = switch status_pos
+    'Top Left'    => position.top_left
+    'Top Right'   => position.top_right
+    'Bottom Left' => position.bottom_left
+    => position.bottom_right
+tsize    = status_size == 'Tiny' ? size.tiny : status_size == 'Small' ? size.small : size.normal
+scoreCol = volScore == 15 ? color.new(#00c853, 40) : volScore > 0 ? color.new(#ffab00, 40) : color.new(color.gray, 60)
+
+var table status = table.new(table_pos, 2, 1, bgcolor = color.new(color.black, 20), border_width = 1)
+if show_status and barstate.islast
+    table.cell(status, 0, 0, hasVol ? 'Volume ' + str.tostring(rvolRecent, '#.0') + 'x' : 'Volume (no data)', text_color = color.white, text_size = tsize)
+    table.cell(status, 1, 0, str.tostring(volScore) + '/15', text_color = color.white, bgcolor = scoreCol, text_size = tsize)
+
+// Alerts
+rvolSpike = ta.crossover(rvol, alertLvl)
+alertcondition(rvolSpike, 'RVOL spike', 'Relative volume crossed above your level on {{ticker}} ({{interval}})')

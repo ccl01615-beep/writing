@@ -1,7 +1,7 @@
 // This work is licensed under a Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0) https://creativecommons.org/licenses/by-nc-sa/4.0/
 // © LuxAlgo — original "Smart Money Concepts [LuxAlgo]"
 // Modified for personal use: SMC + EMAs + Confidence Score. Non-commercial, same licence.
-// VWAP lives in its own indicator (vwap.pine). Micro pullbacks removed.
+// VWAP and the volume score live in their own indicators (vwap.pine, rvol.pine). Micro pullbacks removed.
 
 //@version=5
 indicator('SMC Pro (all-in-one)', 'SMC Pro', overlay = true, precision = 4, max_labels_count = 500, max_lines_count = 500, max_boxes_count = 500)
@@ -698,7 +698,6 @@ CONF_GROUP    = 'Confidence Score'
 showConf      = input.bool(true, 'Show confidence dashboard', group=CONF_GROUP)
 htfTf         = input.timeframe('15', 'Higher timeframe for trend check', group=CONF_GROUP, tooltip='Use 15 for 1-min/5-min trading, 60 for 15-min trading')
 confThresh    = input.int(70, 'Alert threshold (0-100)', minval=0, maxval=100, group=CONF_GROUP)
-confVolLen    = input.int(20, 'Volume average length', minval=5, group=CONF_GROUP)
 macd_fast     = input.int(12, 'MACD Fast Length',   group=CONF_GROUP, minval=1)
 macd_slow     = input.int(26, 'MACD Slow Length',   group=CONF_GROUP, minval=1)
 macd_signal   = input.int(9,  'MACD Signal Length', group=CONF_GROUP, minval=1)
@@ -710,10 +709,6 @@ tbl_pos       = input.string('Top right', 'Dashboard position', options=['Top ri
 [macdLine, signalLine, histLine] = ta.macd(close, macd_fast, macd_slow, macd_signal)
 rsi_value  = ta.rsi(close, rsi_length)
 atr14      = ta.atr(14)
-confVolAvg = ta.sma(volume, confVolLen)
-hasVol     = not na(confVolAvg) and confVolAvg > 0
-rvol       = hasVol ? volume / confVolAvg : 0.0
-rvolRecent = math.max(rvol, nz(rvol[1]), nz(rvol[2]))
 
 // Higher-timeframe trend from the last CLOSED higher-timeframe bar (no repainting)
 [hC, hE9, hE21] = request.security(syminfo.tickerid, htfTf, [close[1], ta.ema(close, 9)[1], ta.ema(close, 21)[1]], lookahead = barmerge.lookahead_on)
@@ -721,27 +716,25 @@ rvolRecent = math.max(rvol, nz(rvol[1]), nz(rvol[2]))
 // Distance from the 9 EMA in ATRs (positive = above)
 ext = atr14 > 0 ? (close - ema9) / atr14 : 0.0
 
-// Factor points add up to 85 now that the 15-point VWAP factor is gone.
-// Totals are scaled back to 0-100 so the alert threshold and HIGH/MEDIUM/LOW grades mean what they did before.
-CONF_MAX = 85.0
+// Factor points add up to 70 now that VWAP (15) and volume (15) are in their own indicators.
+// Totals are scaled back to 0-100 so the alert threshold and HIGH/MEDIUM/LOW grades keep working.
+CONF_MAX = 70.0
 
 // Long score (scaled to 100)
 lTrend = ema9 > ema21 and ema21 > ema50 ? 20 : ema9 > ema21 ? 10 : 0
 lHtf   = hC > hE21 and hE9 > hE21 ? 15 : hC > hE21 ? 8 : 0
 lMom   = histLine > 0 and histLine > histLine[1] ? 15 : histLine > 0 ? 8 : 0
 lRsi   = rsi_value >= 50 and rsi_value <= 70 ? 10 : rsi_value > 45 and rsi_value < 50 ? 5 : 0
-lVol   = not hasVol ? 0 : rvolRecent >= 2 ? 15 : rvolRecent >= 1.5 ? 10 : rvolRecent >= 1 ? 5 : 0
 lExt   = ext >= 0 and ext <= 1 ? 10 : (ext > 1 and ext <= 2) or (ext < 0 and ext >= -0.5) ? 5 : 0
-longScore = math.round((lTrend + lHtf + lMom + lRsi + lVol + lExt) * 100.0 / CONF_MAX)
+longScore = math.round((lTrend + lHtf + lMom + lRsi + lExt) * 100.0 / CONF_MAX)
 
 // Short score (scaled to 100)
 sTrend = ema9 < ema21 and ema21 < ema50 ? 20 : ema9 < ema21 ? 10 : 0
 sHtf   = hC < hE21 and hE9 < hE21 ? 15 : hC < hE21 ? 8 : 0
 sMom   = histLine < 0 and histLine < histLine[1] ? 15 : histLine < 0 ? 8 : 0
 sRsi   = rsi_value <= 50 and rsi_value >= 30 ? 10 : rsi_value > 50 and rsi_value < 55 ? 5 : 0
-sVol   = lVol
 sExt   = ext <= 0 and ext >= -1 ? 10 : (ext < -1 and ext >= -2) or (ext > 0 and ext <= 0.5) ? 5 : 0
-shortScore = math.round((sTrend + sHtf + sMom + sRsi + sVol + sExt) * 100.0 / CONF_MAX)
+shortScore = math.round((sTrend + sHtf + sMom + sRsi + sExt) * 100.0 / CONF_MAX)
 
 f_grade(int s) =>
     s >= 80 ? 'HIGH' : s >= 60 ? 'MEDIUM' : 'LOW'
@@ -757,7 +750,7 @@ f_ptsCol(int got, int maxPts) =>
 
 tsize   = tbl_size == 'Tiny' ? size.tiny : tbl_size == 'Small' ? size.small : size.normal
 tposVal = tbl_pos == 'Top left' ? position.top_left : tbl_pos == 'Bottom right' ? position.bottom_right : tbl_pos == 'Bottom left' ? position.bottom_left : position.top_right
-var table conf = table.new(tposVal, 3, 9, bgcolor = color.new(color.black, 20), border_width = 1)
+var table conf = table.new(tposVal, 3, 8, bgcolor = color.new(color.black, 20), border_width = 1)
 
 f_cell(int c, int r, string txt, color bg) =>
     table.cell(conf, c, r, txt, text_color = color.white, bgcolor = bg, text_size = tsize)
@@ -779,18 +772,15 @@ if showConf and barstate.islast
     f_cell(0, 4, 'RSI ' + str.tostring(rsi_value, '#'), na)
     f_cell(1, 4, f_pts(lRsi, 10), f_ptsCol(lRsi, 10))
     f_cell(2, 4, showShortConf ? f_pts(sRsi, 10) : '', showShortConf ? f_ptsCol(sRsi, 10) : na)
-    f_cell(0, 5, hasVol ? 'Volume ' + str.tostring(rvolRecent, '#.0') + 'x' : 'Volume (no data)', na)
-    f_cell(1, 5, f_pts(lVol, 15), f_ptsCol(lVol, 15))
-    f_cell(2, 5, showShortConf ? f_pts(sVol, 15) : '', showShortConf ? f_ptsCol(sVol, 15) : na)
-    f_cell(0, 6, 'Not overextended', na)
-    f_cell(1, 6, f_pts(lExt, 10), f_ptsCol(lExt, 10))
-    f_cell(2, 6, showShortConf ? f_pts(sExt, 10) : '', showShortConf ? f_ptsCol(sExt, 10) : na)
-    f_cell(0, 7, 'TOTAL (of 100)', color.new(color.blue, 50))
-    f_cell(1, 7, str.tostring(longScore), f_gradeCol(longScore))
-    f_cell(2, 7, showShortConf ? str.tostring(shortScore) : '', showShortConf ? f_gradeCol(shortScore) : na)
-    f_cell(0, 8, 'Confidence', color.new(color.blue, 50))
-    f_cell(1, 8, f_grade(longScore), f_gradeCol(longScore))
-    f_cell(2, 8, showShortConf ? f_grade(shortScore) : '', showShortConf ? f_gradeCol(shortScore) : na)
+    f_cell(0, 5, 'Not overextended', na)
+    f_cell(1, 5, f_pts(lExt, 10), f_ptsCol(lExt, 10))
+    f_cell(2, 5, showShortConf ? f_pts(sExt, 10) : '', showShortConf ? f_ptsCol(sExt, 10) : na)
+    f_cell(0, 6, 'TOTAL (of 100)', color.new(color.blue, 50))
+    f_cell(1, 6, str.tostring(longScore), f_gradeCol(longScore))
+    f_cell(2, 6, showShortConf ? str.tostring(shortScore) : '', showShortConf ? f_gradeCol(shortScore) : na)
+    f_cell(0, 7, 'Confidence', color.new(color.blue, 50))
+    f_cell(1, 7, f_grade(longScore), f_gradeCol(longScore))
+    f_cell(2, 7, showShortConf ? f_grade(shortScore) : '', showShortConf ? f_gradeCol(shortScore) : na)
 
 //---------------------------------------------------------------------------------------------------------------------}
 //ALERTS (confidence)
