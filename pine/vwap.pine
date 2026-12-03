@@ -10,7 +10,7 @@ vwap_color  = input.color(#AA00FF, 'Color', group = LINE_GROUP)
 vwap_width  = input.int(2, 'Width', minval = 1, maxval = 4, group = LINE_GROUP)
 
 show_status = input.bool(true, 'Show Price vs VWAP box', group = STATUS_GROUP)
-status_pos  = input.string('Top Right', 'Position', options = ['Top Left', 'Top Right', 'Bottom Left', 'Bottom Right'], group = STATUS_GROUP)
+status_pos  = input.string('Bottom Right', 'Position', options = ['Top Left', 'Top Right', 'Bottom Left', 'Bottom Right'], group = STATUS_GROUP)
 status_size = input.string('Small', 'Text Size', options = ['Tiny', 'Small', 'Normal'], group = STATUS_GROUP)
 
 // Calculations
@@ -23,7 +23,7 @@ cross_dn   = ta.crossunder(close, vwap_value)
 // Plot (gap at each new day so yesterday's line doesn't join today's reset)
 plot(is_new_day ? na : vwap_value, 'VWAP', vwap_color, vwap_width, style = plot.style_linebr)
 
-// Status box (top right by default so it doesn't sit on top of the SMC+ dashboard)
+// Status box (bottom right by default so it stays clear of the SMC+ and SMC Pro dashboards)
 table_pos = switch status_pos
     'Top Left'    => position.top_left
     'Top Right'   => position.top_right
